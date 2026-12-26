@@ -1,8 +1,10 @@
-# cassandra-typescript
+# Cassandra TypeScript — Embedded CQL database
 
-A single-node wide-column database for Node.js. Run CQL inside your application or connect a Cassandra driver to a loopback server. The engine, storage, and native protocol are implemented in TypeScript with zero runtime dependencies.
+Run Cassandra Query Language (CQL) in Node.js or connect a Cassandra driver to a local TypeScript database. The single-node engine includes storage and the native protocol, with zero runtime dependencies. The server listens on loopback.
 
-Use it for local development, integration tests, and reproducible datasets. The compatibility target is Apache Cassandra 5.0 with native protocol v4. [Compatibility and verification](docs/compatibility.md) describes the tested subset.
+[Quick start](#start-from-source) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [CQL examples](#embedded-database) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
+
+Use it for local development, integration tests, and reproducible datasets. The compatibility target is Apache Cassandra 5.0 with native protocol v4. [Compatibility and verification](docs/compatibility.md) lists the verified CQL and driver workflows.
 
 ## Start from source
 

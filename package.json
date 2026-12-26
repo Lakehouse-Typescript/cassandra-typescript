@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Embedded wide-column database and Cassandra native protocol server for Node.js",
+  "description": "Run Cassandra Query Language (CQL) in Node.js or connect a Cassandra driver to a local TypeScript database.",
   "engines": {
     "node": ">=22.15"
   },
