@@ -1,0 +1,49 @@
+{
+  "name": "@lakehouse-typescript/cassandra-typescript",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Embedded wide-column database and Cassandra native protocol server for Node.js",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "docs"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
+  },
+  "bin": {
+    "cassandra": "./dist/cli.js",
+    "cassandra-ts": "./dist/cli.js",
+    "cassandra-typescript": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "test:parity": "npm run build && node scripts/parity.mjs",
+    "format": "prettier --write src test scripts package.json tsconfig.json",
+    "lint": "prettier --check src test scripts package.json tsconfig.json",
+    "prepack": "npm run build",
+    "test:package": "node scripts/package.mjs",
+    "test:temporal": "npm run build && node scripts/temporal.mjs",
+    "test:clients": "npm run build && node scripts/clients.mjs",
+    "benchmark": "npm run build && node scripts/benchmark.mjs"
+  },
+  "devDependencies": {
+    "@types/node": ">=22",
+    "cassandra-driver": ">=4.7",
+    "prettier": ">=3",
+    "typescript": ">=5.6"
+  }
+}
