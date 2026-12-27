@@ -357,3 +357,14 @@ test('scalar literals, signed ranges, decimal ordering and time UUID generation'
     { k: -128, n: 32767, d: '2000-02-29', a: 'ASCII' },
   ])
 })
+
+test('double averages stay finite when the intermediate sum overflows', (t) => {
+  const db = setup(t)
+  db.execute('CREATE TABLE samples (k int, i int, v double, PRIMARY KEY (k, i))')
+  for (const [i, v] of [1e308, 1e308, -1e308, -1e308, null].entries()) {
+    db.execute('INSERT INTO samples (k, i, v) VALUES (1, ?, ?)', [i, v])
+  }
+  const query = 'SELECT avg(v) AS mean, sum(v) AS total FROM samples WHERE k=1'
+  assert.deepEqual(db.execute(query + ' AND i<2').rows, [{ mean: 1e308, total: Infinity }])
+  assert.equal(db.execute(query).rows[0].mean, 0)
+})

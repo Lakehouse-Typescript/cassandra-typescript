@@ -361,19 +361,52 @@ export function mutate(
   return { edit, response }
 }
 function aggregate(s: Selector, views: View[]) {
-  const values = views.map((v) => v.values.get(s.source)).filter((b): b is Buffer => !!b)
-  if (s.fn === 'count') return encode(s.type, s.source === '*' ? views.length : values.length)
+  if (s.fn === 'count' && s.source === '*') return encode(s.type, views.length)
+  // Read the selected cells directly instead of materializing two arrays per aggregate.
   if (s.fn === 'min' || s.fn === 'max') {
-    if (!values.length) return null
-    return values.reduce((x, y) => (compare(s.type, x, y) * (s.fn === 'min' ? 1 : -1) < 0 ? x : y))
+    const direction = s.fn === 'min' ? 1 : -1
+    let best: Buffer | null = null
+    for (const view of views) {
+      const cell = view.values.get(s.source)
+      if (cell && (!best || compare(s.type, best, cell) * direction >= 0)) best = cell
+    }
+    return best
   }
-  const floating = ['float', 'double'].includes(s.type.name)
-  if (floating) {
-    const n = values.reduce((sum, b) => sum + Number(decode(s.type, b)), 0)
-    return encode(s.type, s.fn === 'avg' && values.length ? n / values.length : n)
+  let count = 0
+  if (s.fn === 'count') {
+    for (const view of views) if (view.values.get(s.source)) count++
+    return encode(s.type, count)
   }
-  const n = values.reduce((sum, b) => sum + BigInt(decode(s.type, b) as number), 0n)
-  return encode(s.type, s.fn === 'avg' && values.length ? n / BigInt(values.length) : n)
+  if (s.type.name === 'float' || s.type.name === 'double') {
+    let sum = 0
+    let scale = 1
+    for (const view of views) {
+      const cell = view.values.get(s.source)
+      if (!cell) continue
+      count++
+      const value = Number(decode(s.type, cell))
+      const next = sum + value / scale
+      if (
+        s.fn === 'avg' &&
+        !Number.isFinite(next) &&
+        Number.isFinite(sum) &&
+        Number.isFinite(value)
+      ) {
+        // A power of two makes room for a full array of finite doubles.
+        scale = 2 ** 32
+        sum = sum / scale + value / scale
+      } else sum = next
+    }
+    return encode(s.type, s.fn === 'avg' && count ? (sum / count) * scale : sum)
+  }
+  let sum = 0n
+  for (const view of views) {
+    const cell = view.values.get(s.source)
+    if (!cell) continue
+    count++
+    sum += BigInt(decode(s.type, cell) as number)
+  }
+  return encode(s.type, s.fn === 'avg' && count ? sum / BigInt(count) : sum)
 }
 export function select(q: Query, now: number, page?: Window): Result {
   const t = q.table,
