@@ -12,7 +12,7 @@ Use Node.js 22.15 or newer and npm.
 
 ```sh
 npm ci
-npm test
+npm run build
 node dist/cli.js --port 9042 --path ./data
 ```
 
@@ -26,7 +26,10 @@ For a local npm install, run `npm pack` and install the resulting archive in you
 
 ## Embedded database
 
-This example runs in memory. It records two readings for the same sensor and returns the latest reading first.
+Save this as `readings.mjs` in the built checkout and run `node readings.mjs`.
+It runs in memory and prints `[{ seq: 2, temperature: 13 }]`. The partition key
+selects one sensor and the descending clustering order puts its newest reading
+first, so `LIMIT 1` fetches just that reading.
 
 ```js
 import { openDatabase } from '@lakehouse-typescript/cassandra-typescript'
