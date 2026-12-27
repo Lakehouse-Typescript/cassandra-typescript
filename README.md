@@ -2,13 +2,15 @@
 
 Run Cassandra Query Language (CQL) in Node.js or connect a Cassandra driver to a local TypeScript database. The single-node engine includes storage and the native protocol, with zero runtime dependencies. The server listens on loopback.
 
-[Quick start](#start-from-source) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [CQL examples](#embedded-database) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
+[Quick start](#start-from-source) · [Paging](#index-and-page-through-readings) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [CQL examples](#embedded-database) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
 
 Use it for local development, integration tests, and reproducible datasets. The compatibility target is Apache Cassandra 5.0 with native protocol v4. [Compatibility and verification](docs/compatibility.md) lists the verified CQL and driver workflows.
 
 ## Start from source
 
-Use Node.js 22.15 or newer and npm.
+Use Node.js 22.15 or newer and npm. For in-process CQL, run the first two
+commands and continue with [Embedded database](#embedded-database). To
+connect a driver or `cqlsh`, run all three and leave the server running.
 
 ```sh
 npm ci
@@ -117,9 +119,9 @@ Pass `{ database: db, port: 0 }` to share an existing embedded database with dri
 
 ## Persistence
 
-`openDatabase({ path: './data' })` opens a directory for a single local writer. Each successful mutation or batch appends a checksummed record and syncs it to disk. Reopening replays complete records, trims a partial tail, and reports checksum failures. TTL expiration uses wall time across restarts.
+`openDatabase({ path: './data' })` opens a directory for a single local writer. Each successful mutation or batch appends a checksummed record and syncs it to disk. Reopening replays complete records, trims a partial tail, and stops with the byte offset of any record whose checksum differs. TTL expiration uses wall time across restarts.
 
-Call `db.checkpoint()` periodically to replace the journal with a snapshot of the current state. Checkpoints retain deletion timestamps so delayed writes reconcile correctly. The working set lives in memory, and checkpoints use extra memory and disk space for the snapshot. Back up the directory after `db.close()`. This early format is specific to the package.
+Call `db.checkpoint()` periodically to replace the journal with a snapshot of the current state. Checkpoints retain deletion timestamps so delayed writes reconcile correctly. The working set lives in memory, and checkpoints use extra memory and disk space for the snapshot. Back up the directory after `db.close()`. The snapshot format is specific to this package.
 
 For repeatable TTL tests, provide a clock that returns milliseconds, such as `openDatabase({ clock: () => now })`. CQL `USING TIMESTAMP` takes microseconds and `USING TTL` takes seconds.
 
