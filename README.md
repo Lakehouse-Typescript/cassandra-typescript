@@ -123,6 +123,18 @@ Call `db.checkpoint()` periodically to replace the journal with a snapshot of th
 
 For repeatable TTL tests, provide a clock that returns milliseconds, such as `openDatabase({ clock: () => now })`. CQL `USING TIMESTAMP` takes microseconds and `USING TTL` takes seconds.
 
+## Check recovery at a batch boundary
+
+Replay a journal with a partial final batch. The storage tests verify that
+complete batches keep their timestamps and binary values and that the next
+write survives a second reopen.
+
+```sh
+npm ci
+npm run build
+node --test test/storage.test.mjs
+```
+
 ## Handle errors
 
 Import `CqlError` and `isCqlError` from
