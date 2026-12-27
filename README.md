@@ -81,6 +81,10 @@ do {
 } while (pageState)
 ```
 
+The two pages return sequence numbers `2` and `1` in that order. Try
+`pageSize: 2` to retrieve both readings in one call. Use a larger page to
+reduce round trips and a smaller one to limit the rows held at once.
+
 Both `db.page<Row>()` and `session.page<Row>()` return a `QueryPage<Row>`. Pass the same CQL text and parameters with the returned Buffer to continue. You can change the page size between calls. The last page has an undefined `pageState`. See [read performance](docs/performance.md) for the cost of first reads, indexes and pagination.
 
 ## Use a driver in a test
