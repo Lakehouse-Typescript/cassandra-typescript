@@ -138,5 +138,7 @@ node --test test/storage.test.mjs
 ## Handle errors
 
 Import `CqlError` and `isCqlError` from
-`@lakehouse-typescript/cassandra-typescript/errors`. Use `isCqlError(error, 0x2200)` to narrow a caught value and its
-`code` in TypeScript. The guard checks the error class and the exact code.
+`@lakehouse-typescript/cassandra-typescript` or
+`@lakehouse-typescript/cassandra-typescript/errors`. Use `isCqlError(error,
+0x2200)` to narrow a caught value and its `code` in TypeScript. The guard
+checks the error class and the exact code.
