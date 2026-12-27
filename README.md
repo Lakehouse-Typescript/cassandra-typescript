@@ -122,3 +122,9 @@ Pass `{ database: db, port: 0 }` to share an existing embedded database with dri
 Call `db.checkpoint()` periodically to replace the journal with a snapshot of the current state. Checkpoints retain deletion timestamps so delayed writes reconcile correctly. The working set lives in memory, and checkpoints use extra memory and disk space for the snapshot. Back up the directory after `db.close()`. This early format is specific to the package.
 
 For repeatable TTL tests, provide a clock that returns milliseconds, such as `openDatabase({ clock: () => now })`. CQL `USING TIMESTAMP` takes microseconds and `USING TTL` takes seconds.
+
+## Handle errors
+
+Import `CqlError` and `isCqlError` from
+`@lakehouse-typescript/cassandra-typescript/errors`. Use `isCqlError(error, 0x2200)` to narrow a caught value and its
+`code` in TypeScript. The guard checks the error class and the exact code.
