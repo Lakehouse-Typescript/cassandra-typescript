@@ -2,9 +2,13 @@
 
 Run Cassandra Query Language (CQL) inside Node.js or connect a Cassandra driver to a local server. The single-node TypeScript engine targets Apache Cassandra 5.0 and native protocol v4 for development and integration tests.
 
-## Start from source
+Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
 
-Use Node.js 22.15+ in this checkout.
+<a id="start-from-source"></a>
+
+## Quick start
+
+Run these commands from the repository root.
 
 ```sh
 npm ci
@@ -51,5 +55,3 @@ try {
 For TypeScript, pass the projected row type to `execute<Row>(cql, params)`. The type describes the result you expect. The database validates bound values against the schema at runtime.
 
 [Driver and storage guide](GUIDE.md) · [Paging](GUIDE.md#index-and-page-through-readings) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
-
-[Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md)

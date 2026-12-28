@@ -4,11 +4,18 @@
   "private": true,
   "type": "module",
   "description": "Run Cassandra Query Language (CQL) in Node.js or connect a Cassandra driver to a local TypeScript database.",
+  "keywords": [
+    "cassandra",
+    "cql",
+    "database",
+    "embedded",
+    "typescript"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Lakehouse-Typescript/cassandra-typescript.git"
   },
-  "homepage": "https://github.com/Lakehouse-Typescript/cassandra-typescript",
+  "homepage": "https://github.com/Lakehouse-Typescript/cassandra-typescript#readme",
   "bugs": {
     "url": "https://github.com/Lakehouse-Typescript/cassandra-typescript/issues"
   },
@@ -18,6 +25,8 @@
   "files": [
     "dist",
     "README.md",
+    "FEATURES.md",
+    "GUIDE.md",
     "docs"
   ],
   "main": "./dist/index.js",
