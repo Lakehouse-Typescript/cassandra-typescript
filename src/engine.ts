@@ -25,6 +25,7 @@ import {
   encode,
   decode,
   compare,
+  clusteringBytes,
   int32,
   UNSET,
   type Type,
@@ -222,7 +223,13 @@ export function expandKeys(q: Query) {
   let queries = [q]
   for (const [i, c] of q.where.entries()) {
     if (c.op !== 'in') continue
-    const values = [...new Map(c.values.map((v) => [v!.toString('hex'), v])).values()]
+    const distinct = new Map<string, Buffer>()
+    const clustering = q.table.clustering.includes(c.name) && column(q.table, c.name)
+    for (const value of c.values as Buffer[]) {
+      const id = (clustering ? clusteringBytes(clustering, value) : value).toString('hex')
+      if (!distinct.has(id)) distinct.set(id, value)
+    }
+    const values = [...distinct.values()]
     check(queries.length * values.length <= 65535, 'Too many key combinations in mutation')
     queries = queries.flatMap((previous) =>
       values.map((value) => {
@@ -286,8 +293,8 @@ export function mutate(
     deletes: [],
   }
   const full = key.size === keys.length
-  const prior = full ? p.rows.get(keyId(t.clustering, key)) : undefined
-  const row: Row = { ...prior, key, cells: new Map(prior?.cells) }
+  const prior = full ? p.rows.get(keyId(t.clustering, key, t)) : undefined
+  const row: Row = { ...prior, key: prior?.key ?? key, cells: new Map(prior?.cells) }
   const current = view(t, p, full ? row : undefined, now)
   const response = result(t.ks, t.name)
   if (q.conditional) {
@@ -447,7 +454,7 @@ export function select(q: Query, now: number, page?: Window): Result {
         return
       }
       if (groups) {
-        const key = keyId(q.groupBy, v.values)
+        const key = keyId(q.groupBy, v.values, t)
         let bucket = groups.get(key)
         if (!bucket) groups.set(key, (bucket = []))
         bucket.push(v)
@@ -527,7 +534,7 @@ export function batchConditions(queries: Query[], now: number): Result {
     check(partition === pk, 'Conditional batches require a single partition')
     if (!q.conditional) continue
     const p = table.data.get(pk)
-    const id = staticOnly(q) ? 'static' : keyId(table.clustering, key)
+    const id = staticOnly(q) ? 'static' : keyId(table.clustering, key, table)
     const row = p?.rows.get(id)
     const snapshot = p
       ? view(table, p, staticOnly(q) ? undefined : (row ?? { key, cells: new Map() }), now)

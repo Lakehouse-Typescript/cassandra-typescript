@@ -84,7 +84,7 @@ export function discardOrder(t: Table, p?: Partition) {
 
 // Expand small IN products into direct lookups. For a larger product scanning
 // the existing keys bounds both memory and work by the size of the table.
-function direct(keys: string[], where: Condition[], size: number) {
+function direct(keys: string[], where: Condition[], size: number, table?: Table) {
   if (!keys.length) return ['']
   const parts: Buffer[][] = []
   let total = 1
@@ -97,7 +97,7 @@ function direct(keys: string[], where: Condition[], size: number) {
     if (!total) return []
     parts.push(values)
   }
-  if (total === 1) return [keyId(keys, new Map(keys.map((k, i) => [k, parts[i][0]])))]
+  if (total === 1) return [keyId(keys, new Map(keys.map((k, i) => [k, parts[i][0]])), table)]
   const ids = new Set<string>()
   const key: Key = new Map()
   for (let i = 0; i < total; i++) {
@@ -107,7 +107,7 @@ function direct(keys: string[], where: Condition[], size: number) {
       key.set(keys[j], a[n % a.length])
       n = Math.floor(n / a.length)
     }
-    ids.add(keyId(keys, key))
+    ids.add(keyId(keys, key, table))
   }
   return [...ids]
 }
@@ -167,7 +167,7 @@ export function* rows(
   after?: Key,
 ) {
   const t = q.table
-  const ids = direct(t.clustering, q.where, p.rows.size)
+  const ids = direct(t.clustering, q.where, p.rows.size, t)
   if (ids || (hits && (hits.size < 64 || hits.size * 4 < p.rows.size))) {
     const found: Row[] = []
     for (const id of ids ?? hits!) {

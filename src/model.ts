@@ -1,4 +1,13 @@
-import { type Type, check, compare, framed, decode, encode, type Value } from './values.js'
+import {
+  type Type,
+  check,
+  compare,
+  clusteringBytes,
+  framed,
+  decode,
+  encode,
+  type Value,
+} from './values.js'
 export interface Column {
   name: string
   type: Type
@@ -47,6 +56,7 @@ export interface Partition {
 }
 export interface Table extends Schema {
   data: Map<string, Partition>
+  streams?: Map<string, string>
 }
 export interface Keyspace {
   types?: Map<string, Type>
@@ -71,10 +81,16 @@ export function star(s: Schema) {
     ...[...s.columns.keys()].filter((n) => !keys.includes(n) && !s.statics.has(n)).sort(),
   ]
 }
-export function keyId(keys: string[], values: Key) {
+export function keyId(keys: string[], values: Key, table?: Schema) {
   if (!keys.length) return ''
+  function component(name: string) {
+    const value = values.get(name)
+    return value && table?.clustering.includes(name)
+      ? clusteringBytes(column(table, name), value)
+      : value
+  }
   if (keys.length === 1) {
-    const v = values.get(keys[0])
+    const v = component(keys[0])
     if (v) {
       const bytes = Buffer.allocUnsafe(4 + v.length)
       bytes.writeInt32BE(v.length)
@@ -82,7 +98,7 @@ export function keyId(keys: string[], values: Key) {
       return bytes.toString('base64')
     }
   }
-  return Buffer.concat(keys.map((k) => framed(values.get(k) ?? null))).toString('base64')
+  return Buffer.concat(keys.map((k) => framed(component(k) ?? null))).toString('base64')
 }
 export function matches(t: Schema, values: Map<string, Buffer>, conditions: Condition[]) {
   return conditions.every(({ name, op, key, values: args }) => {
@@ -142,6 +158,7 @@ export type Edit =
   | { kind: 'space'; ks: string; space?: Keyspace }
   | { kind: 'indexes'; ks: string; table: string; indexes: Map<string, IndexDefinition> }
   | { kind: 'schema'; ks: string; table: string; schema?: Table }
+  | { kind: 'stream'; ks: string; table: string; key: string; value: string }
   | {
       kind: 'partition'
       ks: string
@@ -152,7 +169,7 @@ export type Edit =
       statics?: Cells
       deletion?: Partition['deletes'][number]
     }
-export function apply(catalog: Catalog, edit: Edit) {
+export function apply(catalog: Catalog, edit: Edit, legacy = false) {
   if (edit.kind === 'space') {
     if (edit.space) catalog.set(edit.ks, edit.space)
     else catalog.delete(edit.ks)
@@ -163,6 +180,10 @@ export function apply(catalog: Catalog, edit: Edit) {
     } else if (edit.kind === 'schema') {
       if (edit.schema) tables.set(edit.table, edit.schema)
       else tables.delete(edit.table)
+    } else if (edit.kind === 'stream') {
+      const table = tables.get(edit.table)!
+      table.streams ??= new Map()
+      table.streams.set(edit.key, edit.value)
     } else {
       const t = tables.get(edit.table)!
       let p = t.data.get(edit.id)
@@ -171,7 +192,7 @@ export function apply(catalog: Catalog, edit: Edit) {
           edit.id,
           (p = { key: edit.key, rows: new Map(), statics: new Map(), deletes: [] }),
         )
-      if (edit.row) p.rows.set(keyId(t.clustering, edit.row.key), edit.row)
+      if (edit.row) p.rows.set(keyId(t.clustering, edit.row.key, legacy ? undefined : t), edit.row)
       if (edit.statics) p.statics = edit.statics
       if (edit.deletion) p.deletes.push(edit.deletion)
     }

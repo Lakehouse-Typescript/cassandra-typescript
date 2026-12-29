@@ -57,6 +57,24 @@ Page states belong to the table, query text and bound values. Treat them as opaq
 
 Use a JavaScript `bigint` for large integral inputs. Map inputs also accept objects with string keys. Driver clients use the value types of their respective libraries.
 
+## Value order and upgrades
+
+Clustering scans, range filters and conditional writes use CQL value order.
+Tuples and user-defined values compare field by field. Lists, sets and maps
+compare entries in order, with a shorter matching prefix first. For floats
+and doubles, negative zero sorts before positive zero and `NaN` sorts last.
+
+A decimal clustering key of `1.00` finds a row written with `1.0`. The row
+keeps the original scale. Partition keys and index terms use the encoded
+decimal bytes. Drivers can bind map and set columns in any iteration order.
+
+After upgrading, start fresh page traversals for tables using these key types.
+When opening an older journal, the database rebuilds key lookups in memory.
+If two stored keys identify the same row or partition, opening stops with the
+table name and leaves the journal intact. Use the previous version on a copy
+to review the affected rows, choose one record per logical key and import
+the reconciled data into a fresh directory.
+
 ## Reproduce the checks
 
 Run from the repository root after `npm ci`.

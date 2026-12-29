@@ -1,6 +1,6 @@
-# Cassandra TypeScript — Embedded CQL database for Node.js
+# Cassandra TypeScript
 
-Run Cassandra Query Language (CQL) inside Node.js or connect a Cassandra driver to a local server. The single-node TypeScript engine targets Apache Cassandra 5.0 and native protocol v4 for development and integration tests.
+Test Cassandra queries locally in Node.js. Run Cassandra Query Language (CQL) directly against the embedded engine or connect your usual driver to a local server. This single-node implementation targets Apache Cassandra 5.0 and native protocol v4.
 
 Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
 
@@ -8,7 +8,7 @@ Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/L
 
 ## Quick start
 
-Run these commands from the repository root.
+To try a query in memory, build the engine from the repository root.
 
 ```sh
 npm ci
@@ -17,10 +17,7 @@ npm run build
 
 ## Embedded database
 
-Save this as `readings.mjs` in the built checkout and run `node readings.mjs`.
-It runs in memory and prints `[{ seq: 2, temperature: 13 }]`. The partition key
-selects one sensor and the descending clustering order puts its newest reading
-first, so `LIMIT 1` fetches just that reading.
+Save this as `readings.mjs` in the same directory. Run `node readings.mjs` to store two temperature readings from a rooftop sensor and fetch the latest one.
 
 ```js
 import { openDatabase } from '@lakehouse-typescript/cassandra-typescript'
@@ -50,7 +47,11 @@ try {
 }
 ```
 
-`execute` and `batch` run synchronously. Sessions share data and maintain independent `USE` selections. A conditional result includes `applied` and the CQL result rows. Bind `null` to clear a cell, or import `UNSET` to keep its current value.
+The query returns `[{ seq: 2, temperature: 13 }]`. The partition key selects the `roof` sensor, and `seq DESC` puts its newest reading first. `LIMIT 1` picks that row.
+
+`execute` and `batch` run synchronously. Sessions share the same data, and each session can select its own keyspace with `USE`.
+
+Conditional queries return `applied` alongside the result rows. Bind `null` to clear a cell, or import `UNSET` to keep its current value.
 
 For TypeScript, pass the projected row type to `execute<Row>(cql, params)`. The type describes the result you expect. The database validates bound values against the schema at runtime.
 

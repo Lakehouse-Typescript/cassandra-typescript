@@ -265,20 +265,106 @@ export function encode(t: Type, v: unknown): Buffer {
           ? [...v]
           : v
       check(Array.isArray(items), 'Expected ' + n)
-      let parts = items.map((x) => {
+      const parts = items.map((x) => {
         if (map) check(Array.isArray(x) && x.length === 2, 'Invalid map entry')
         return map ? [encode(a[0], x[0]), encode(a[1], x[1])] : [encode(a[0], x)]
       })
-      if (n !== 'list') {
-        parts.sort((x, y) => compare(a[0], x[0], y[0]))
-        parts = parts.filter((x, i) => !parts[i + 1]?.[0].equals(x[0]))
-      }
-      return Buffer.concat([int32(parts.length), ...parts.flatMap((pair) => pair.map(framed))])
+      return collectionBytes(t, parts)
     }
     default:
       throw new CqlError('Unsupported type ' + n)
   }
 }
+
+function collectionBytes(t: Type, parts: Buffer[][]) {
+  if (t.name !== 'list') {
+    parts.sort((x, y) => compare(t.args[0], x[0], y[0]))
+    parts = parts.filter((x, i) => !parts[i + 1]?.[0].equals(x[0]))
+  }
+  return Buffer.concat([int32(parts.length), ...parts.flatMap((pair) => pair.map(framed))])
+}
+
+// Tuples and UDTs contain one sequence of fields. Collections repeat their
+// element type or key/value pair, preceded by an entry count.
+class Components {
+  readonly count: number
+  private readonly tuple: boolean
+  private pos = 0
+  constructor(
+    t: Type,
+    private readonly bytes: Buffer,
+  ) {
+    this.tuple = t.name === 'tuple' || t.name === 'udt'
+    this.count = this.tuple ? 1 : this.length()
+    if (!this.tuple)
+      check(this.count >= 0 && this.count <= (bytes.length - 4) / 4, 'Invalid collection size')
+  }
+  private length() {
+    check(this.pos + 4 <= this.bytes.length, 'Truncated collection')
+    this.pos += 4
+    return this.bytes.readInt32BE(this.pos - 4)
+  }
+  read() {
+    if (this.tuple && this.pos === this.bytes.length) return null
+    const length = this.length()
+    if (length === -1 && this.tuple) return null
+    check(length >= 0 && this.pos + length <= this.bytes.length, 'Invalid element length')
+    this.pos += length
+    return this.bytes.subarray(this.pos - length, this.pos)
+  }
+  end() {
+    check(this.pos === this.bytes.length, 'Trailing collection bytes')
+  }
+}
+
+// Native drivers can send map and set entries in iteration order. Sort the
+// original slices so values such as decimals keep their exact wire encoding.
+export function orderCollection(t: Type, bytes: Buffer): Buffer {
+  if (t.name !== 'map' && t.name !== 'set') return bytes
+  const input = new Components(t, bytes)
+  const parts = Array.from({ length: input.count }, () => t.args.map(() => input.read()!))
+  input.end()
+  if (parts.every((part, i) => !i || compare(t.args[0], parts[i - 1][0], part[0]) < 0)) return bytes
+  return collectionBytes(t, parts)
+}
+
+export function hasKeyAliases(t: Type): boolean {
+  return (
+    t.name === 'decimal' ||
+    t.name === 'float' ||
+    t.name === 'double' ||
+    t.name === 'tuple' ||
+    t.name === 'udt' ||
+    t.args.some(hasKeyAliases)
+  )
+}
+
+// Equivalent clustering values share a lookup ID. Retain the original column
+// bytes for projections, including decimal scale and trailing tuple fields.
+export function clusteringBytes(t: Type, bytes: Buffer): Buffer {
+  if (t.name === 'float' || t.name === 'double')
+    return Number.isNaN(decode(t, bytes)) ? encode(t, NaN) : bytes
+  if (t.name === 'decimal') {
+    const digits = signed(bytes.subarray(4)).toString()
+    if (digits === '0') return Buffer.alloc(5)
+    let end = digits.length
+    while (digits[end - 1] === '0') end--
+    const scale = bytes.readInt32BE() - (digits.length - end)
+    return Buffer.concat([int32(scale), integer(digits.slice(0, end))])
+  }
+  if (!t.args.length || !hasKeyAliases(t)) return bytes
+  const input = new Components(t, bytes)
+  const parts = t.name === 'tuple' || t.udt ? [] : [int32(input.count)]
+  for (let i = 0; i < input.count; i++) {
+    for (const arg of t.args) {
+      const value = input.read()
+      parts.push(framed(value && clusteringBytes(arg, value)))
+    }
+  }
+  input.end()
+  return Buffer.concat(parts)
+}
+
 export function decode(t: Type, b: Buffer): Value {
   const { name: n, args: a } = t
   const width = widths.get(n)
@@ -344,34 +430,22 @@ export function decode(t: Type, b: Buffer): Value {
     case 'set':
     case 'list':
     case 'tuple': {
-      let pos = 0
-      function length() {
-        check(pos + 4 <= b.length, 'Truncated collection')
-        pos += 4
-        return b.readInt32BE(pos - 4)
-      }
+      const parts = new Components(t, b)
       function read(arg: Type): Value {
-        const len = length()
-        if (len === -1 && n === 'tuple') return null
-        check(len >= 0 && pos + len <= b.length, 'Invalid element length')
-        pos += len
-        return decode(arg, b.subarray(pos - len, pos))
+        const part = parts.read()
+        return part === null ? null : decode(arg, part)
       }
       let value: Value
-      if (n === 'tuple') value = a.map((arg) => (pos === b.length ? null : read(arg)))
-      else {
-        const count = length()
-        check(count >= 0 && count <= (b.length - 4) / 4, 'Invalid collection size')
-        if (n === 'map') {
-          const map = new Map<Value, Value>()
-          for (let i = 0; i < count; i++) map.set(read(a[0]), read(a[1]))
-          value = map
-        } else {
-          const items = Array.from({ length: count }, () => read(a[0]))
-          value = n === 'list' ? items : new Set(items)
-        }
+      if (n === 'tuple') value = a.map(read)
+      else if (n === 'map') {
+        const map = new Map<Value, Value>()
+        for (let i = 0; i < parts.count; i++) map.set(read(a[0]), read(a[1]))
+        value = map
+      } else {
+        const items = Array.from({ length: parts.count }, () => read(a[0]))
+        value = n === 'list' ? items : new Set(items)
       }
-      check(pos === b.length, 'Trailing collection bytes')
+      parts.end()
       return value
     }
     default:
@@ -380,8 +454,34 @@ export function decode(t: Type, b: Buffer): Value {
 }
 export function compare(t: Type, x: Buffer, y: Buffer): number {
   if (t.name === 'int') return x.readInt32BE() - y.readInt32BE()
-  if (t.name === 'timeuuid') {
-    for (const i of [6, 7, 4, 5, 0, 1, 2, 3]) if (x[i] !== y[i]) return x[i] - y[i]
+  if (t.args.length) {
+    const left = new Components(t, x),
+      right = new Components(t, y)
+    for (let i = 0; i < Math.min(left.count, right.count); i++) {
+      for (const arg of t.args) {
+        const a = left.read(),
+          b = right.read()
+        if (a === null || b === null) {
+          if (a !== b) return a === null ? -1 : 1
+          continue
+        }
+        const order = compare(arg, a, b)
+        if (order) return order
+      }
+    }
+    return left.count - right.count
+  }
+  if (t.name === 'uuid' || t.name === 'timeuuid') {
+    const version = x[6] >> 4,
+      other = y[6] >> 4
+    if (version !== other) return version - other
+    if (version === 1) {
+      for (const i of [6, 7, 4, 5, 0, 1, 2, 3]) if (x[i] !== y[i]) return x[i] - y[i]
+      // Only timeuuid uses signed bytes to break ties in the timestamp.
+      if (t.name === 'timeuuid')
+        for (let i = 8; i < 16; i++) if (x[i] !== y[i]) return x.readInt8(i) - y.readInt8(i)
+    }
+    return x.compare(y)
   }
   if (t.name === 'decimal') {
     const delta = x.readInt32BE() - y.readInt32BE()
@@ -394,6 +494,12 @@ export function compare(t: Type, x: Buffer, y: Buffer): number {
   if (widths.has(t.name) || ['float', 'double', 'varint'].includes(t.name)) {
     const a = decode(t, x) as number,
       b = decode(t, y) as number
+    if (t.name === 'float' || t.name === 'double') {
+      // Java orders negative zero before positive zero and NaN last.
+      if (Number.isNaN(a) || Number.isNaN(b))
+        return Number(Number.isNaN(a)) - Number(Number.isNaN(b))
+      if (a === 0 && b === 0) return x.readInt8(0) - y.readInt8(0)
+    }
     return a < b ? -1 : a > b ? 1 : 0
   }
   return x.compare(y)

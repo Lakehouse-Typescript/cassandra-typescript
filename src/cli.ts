@@ -34,7 +34,10 @@ Start a CQL server or execute one statement and print its result as JSON.
 Options:
   -e, --execute CQL  Run a CQL statement
   -h, --help         Show this help
-  --version          Print the version`)
+  --version          Print the version
+
+Example:
+  ${cliName} -e "SELECT key FROM system.local"`)
     return
   }
   if (values.execute !== undefined) {

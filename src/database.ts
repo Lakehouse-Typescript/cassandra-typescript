@@ -19,6 +19,10 @@ export interface Statement {
   cql: string
   params?: readonly unknown[]
 }
+export interface StreamCheckpoint {
+  readonly tableId: string
+  readonly value: string | null
+}
 export interface QueryPage<R = Record<string, Value>> {
   rows: R[]
   pageState?: Buffer
@@ -47,6 +51,7 @@ export class Database {
   private clock: () => number
   private last = 0n
   private closed = false
+  private committingStream = false
   private hostId = randomUUID()
   private local: Session
   private lexemes = new Map<string, readonly string[]>()
@@ -79,6 +84,7 @@ export class Database {
   }
   close() {
     if (!this.closed) {
+      this.assertOpen()
       this.closed = true
       this.journal?.close()
     }
@@ -88,10 +94,14 @@ export class Database {
   }
   private assertOpen() {
     check(!this.closed, 'Database is closed')
+    check(!this.committingStream, 'A stream batch is already in progress')
   }
   /** @internal */
   parse(s: Statement, ks: string, binary: boolean, prepare = false) {
     this.assertOpen()
+    return this.compile(s, ks, binary, prepare)
+  }
+  private compile(s: Statement, ks: string, binary: boolean, prepare = false) {
     // Tokens are immutable. Binding and validation still use the current session and schema.
     let tokens = this.lexemes.get(s.cql)
     if (!tokens) {
@@ -152,7 +162,77 @@ export class Database {
     this.last = current > this.last ? current : this.last + 1n
     return this.last
   }
-  private commit(queries: Query[], now: number, stamp: bigint) {
+  private streamTable(ks: string, name: string, key: string) {
+    this.assertOpen()
+    check(ks, 'Select a keyspace for stream checkpoints')
+    check(
+      !['system', 'system_schema', 'system_virtual_schema'].includes(ks),
+      'System tables are read-only',
+    )
+    check(typeof key === 'string' && key.length, 'A stream key must be a non-empty string')
+    const table = this.catalog.get(ks)?.tables.get(name)
+    check(table, 'Unknown table ' + ks + '.' + name)
+    return table
+  }
+  /** @internal */
+  readStreamCheckpoint(ks: string, name: string, key: string): StreamCheckpoint {
+    const table = this.streamTable(ks, name, key)
+    return { tableId: table.id, value: table.streams?.get(key) ?? null }
+  }
+  /** @internal */
+  commitStreamBatch(
+    ks: string,
+    name: string,
+    key: string,
+    expected: StreamCheckpoint,
+    nextValue: string,
+    statements: readonly Statement[],
+  ): boolean {
+    const table = this.streamTable(ks, name, key)
+    // User code can run in getters, parameter conversions and the database clock.
+    this.committingStream = true
+    const previous = this.last
+    try {
+      if (expected.tableId !== table.id || expected.value !== (table.streams?.get(key) ?? null))
+        return false
+      check(typeof nextValue === 'string', 'A stream checkpoint must be a string')
+      check(Array.isArray(statements), 'Expected stream statements')
+      const queries: Query[] = []
+      for (const { cql, params } of statements) {
+        const { plan } = this.compile({ cql, params }, ks, false)
+        check(
+          plan.kind === 'insert' || plan.kind === 'update' || plan.kind === 'delete',
+          'Stream batches require INSERT, UPDATE or DELETE',
+        )
+        check(plan.table === table, 'Stream batch must target ' + ks + '.' + name)
+        check(plan.conditional === undefined, 'Stream batches require unconditional mutations')
+        check(plan.time === undefined, 'Stream batches assign automatic timestamps')
+        queries.push(plan)
+      }
+      const ms = Math.trunc(this.clock())
+      // Normal CQL batches share a timestamp. Stream order must resolve writes to the same cell.
+      for (const query of queries) query.time = this.nextTime(ms)
+      this.commit(queries, Math.floor(ms / 1000), this.last, {
+        kind: 'stream',
+        ks,
+        table: name,
+        key,
+        value: nextValue,
+      })
+      return true
+    } catch (error) {
+      this.last = previous
+      throw error
+    } finally {
+      this.committingStream = false
+    }
+  }
+  private commit(
+    queries: Query[],
+    now: number,
+    stamp: bigint,
+    stream?: Extract<Edit, { kind: 'stream' }>,
+  ) {
     const edits: Edit[] = [],
       undo: (() => void)[] = []
     let response = result()
@@ -164,7 +244,7 @@ export class Database {
         if (!e) continue
         const t = q.table,
           p = t.data.get(e.id)
-        const rowId = e.row && keyId(t.clustering, e.row.key)
+        const rowId = e.row && keyId(t.clustering, e.row.key, t)
         const old = rowId !== undefined ? p?.rows.get(rowId) : undefined
         const oldStatics = p?.statics
         if (!p)
@@ -194,12 +274,14 @@ export class Database {
         if (t.indexes?.size) indexWrite(t, current, !p, oldStatics, rowId, old, e.row)
         edits.push(e)
       }
+      if (stream) edits.push(stream)
       if (edits.length) this.journal?.append(edits, this.last)
-      return response
     } catch (e) {
       for (const revert of undo.reverse()) revert()
       throw e
     }
+    if (stream) apply(this.catalog, stream)
+    return response
   }
 }
 export class Session {
@@ -229,6 +311,20 @@ export class Session {
   }
   batch(statements: readonly Statement[]) {
     return unpack<Record<string, Value>>(this.requestBatch(statements))
+  }
+  /** Read a stream's opaque checkpoint in the current keyspace. A new stream has a null value. */
+  readStreamCheckpoint(table: string, key: string): StreamCheckpoint {
+    return this.db.readStreamCheckpoint(this.ks, table, key)
+  }
+  /** Commit ordered mutations and progress together. A stale checkpoint returns false. */
+  commitStreamBatch(
+    table: string,
+    key: string,
+    expected: StreamCheckpoint,
+    nextValue: string,
+    statements: readonly Statement[],
+  ): boolean {
+    return this.db.commitStreamBatch(this.ks, table, key, expected, nextValue, statements)
   }
   /** @internal */
   describe(s: Statement) {

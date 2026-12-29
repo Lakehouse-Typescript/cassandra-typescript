@@ -82,6 +82,48 @@ Call `db.checkpoint()` periodically to replace the journal with a snapshot of th
 
 For repeatable TTL tests, provide a clock that returns milliseconds, such as `openDatabase({ clock: () => now })`. CQL `USING TIMESTAMP` takes microseconds and `USING TTL` takes seconds.
 
+## Commit stream progress with rows
+
+Use an embedded session to save a source position together with its CQL mutations.
+This example continues the [readings example](README.md#embedded-database).
+The first event for this consumer has Kafka offset `42`, so the next position is `43`.
+
+```js
+const stream = 'readings:partition-0'
+const expected = lab.readStreamCheckpoint('readings', stream)
+if (expected.value === null) {
+  const applied = lab.commitStreamBatch('readings', stream, expected, '43', [
+    {
+      cql: 'INSERT INTO readings (sensor, seq, temperature) VALUES (?, ?, ?)',
+      params: ['roof', 3, 13.5],
+    },
+  ])
+  if (applied) console.log('Ready to acknowledge offset 43')
+}
+```
+
+Pass the exact table name in the session's selected keyspace and a stable,
+nonempty stream key. `readStreamCheckpoint` returns `{ tableId, value }`.
+A new stream starts with `value: null`. Choose a distinct text value for each
+new position. For multiple partitions, a JSON object with offsets encoded as
+decimal strings keeps the full integer precision.
+
+Both methods are synchronous. The commit compares the table ID and previous value
+before it evaluates the statements. A match returns `true` and publishes the rows
+and next value together. On `false`, read the checkpoint again and rebuild the
+pending batch from that position. A filtered batch can pass `[]` to advance just
+the checkpoint.
+
+Use unconditional `INSERT`, `UPDATE` and `DELETE` statements for that table.
+The session assigns increasing microsecond timestamps in input order, including
+when several events update one cell. `USING TTL` controls row expiration separately
+from the stream position. Ordinary CQL batches retain their shared timestamp.
+
+With a database path, one synced journal record contains the mutations and the
+stream update. A database checkpoint, restart, index change or schema alteration
+preserves progress. `TRUNCATE` clears rows and stream positions together. Dropping
+and recreating the table gives it a fresh table ID.
+
 ## Check recovery at a batch boundary
 
 Replay a journal with a partial final batch. The storage tests verify that

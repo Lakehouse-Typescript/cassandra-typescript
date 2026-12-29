@@ -250,3 +250,124 @@ test('an indexed page resumes after checkpoint, replay and a process boundary', 
   assert.deepEqual(last.rows, all.slice(10))
   assert.equal(last.pageState, undefined)
 })
+
+test('one journal frame persists ordered stream rows and progress through snapshots and restart', (t) => {
+  const { open, db, file } = fixture(t)
+  db.close()
+  const clock = () => 7000
+  const first = open(clock)
+  const s = first.session('ks')
+  const start = s.readStreamCheckpoint('t', 'kafka')
+  const insert = (v) => ({ cql: 'INSERT INTO t (k,v) VALUES (1,?)', params: [v] })
+  const before = statSync(file).size
+  assert.equal(s.commitStreamBatch('t', 'kafka', start, '2', [insert('z'), insert('a')]), true)
+  const bytes = readFileSync(file)
+  assert.equal(bytes.readUInt32BE(before + 4) + before + 16, bytes.length)
+  first.close()
+  const resumed = open(clock)
+  const next = resumed.session('ks')
+  const token = next.readStreamCheckpoint('t', 'kafka')
+  assert.deepEqual(token, { tableId: start.tableId, value: '2' })
+  assert.deepEqual(next.execute('SELECT v, writetime(v) AS stamp FROM t').rows, [
+    { v: 'a', stamp: 7000001n },
+  ])
+  next.execute('ALTER TABLE t ADD x int')
+  next.execute('CREATE INDEX ON t(v)')
+  assert.equal(next.commitStreamBatch('t', 'kafka', token, '3', []), true)
+  resumed.checkpoint()
+  resumed.close()
+  const restored = open(clock)
+  const after = restored.session('ks')
+  const saved = { tableId: start.tableId, value: '3' }
+  assert.deepEqual(after.readStreamCheckpoint('t', 'kafka'), saved)
+  assert.equal(after.commitStreamBatch('t', 'kafka', saved, '4', [insert('A')]), true)
+  assert.deepEqual(after.execute("SELECT writetime(v) AS stamp FROM t WHERE v='A'").rows, [
+    { stamp: 7000002n },
+  ])
+  after.execute('TRUNCATE t')
+  restored.close()
+  assert.deepEqual(open().session('ks').readStreamCheckpoint('t', 'kafka'), start)
+})
+
+test('recovering a torn stream frame drops both its rows and its offset', (t) => {
+  const { db, file, open } = fixture(t)
+  const s = db.session('ks')
+  const start = s.readStreamCheckpoint('t', 'orders')
+  const first = { cql: "INSERT INTO t(k,v) VALUES (1,'saved')" }
+  s.commitStreamBatch('t', 'orders', start, '1', [first])
+  const token = s.readStreamCheckpoint('t', 'orders')
+  const length = statSync(file).size
+  s.commitStreamBatch('t', 'orders', token, '3', [
+    { cql: 'DELETE FROM t WHERE k=1' },
+    { cql: "INSERT INTO t(k,v) VALUES (2,'extra')" },
+  ])
+  db.close()
+  const bytes = readFileSync(file)
+  for (const end of [length + 8, length + 16, bytes.length - 1]) {
+    writeFileSync(file, bytes.subarray(0, end))
+    const next = open()
+    const reader = next.session('ks')
+    assert.equal(statSync(file).size, length)
+    assert.deepEqual(reader.readStreamCheckpoint('t', 'orders'), token)
+    assert.deepEqual(reader.execute('SELECT * FROM t').rows, [{ k: 1, v: 'saved' }])
+    next.close()
+  }
+})
+
+test('a stream journal sync failure rolls back both mutations and progress', (t) => {
+  const { db, file, open } = fixture(t)
+  const s = db.session('ks')
+  const token = s.readStreamCheckpoint('t', 'orders')
+  const length = statSync(file).size
+  const original = fs.fsyncSync
+  let failed = false
+  withFault(
+    t,
+    'fsyncSync',
+    (fd) => {
+      if (failed) return original(fd)
+      failed = true
+      throw new Error('simulated sync failure')
+    },
+    () => {
+      assert.throws(
+        () =>
+          s.commitStreamBatch('t', 'orders', token, '2', [
+            { cql: "INSERT INTO t(k,v) VALUES (1,'staged')" },
+            { cql: "INSERT INTO t(k,v) VALUES (2,'also staged')" },
+          ]),
+        /simulated sync failure/,
+      )
+    },
+  )
+  assert.equal(statSync(file).size, length)
+  assert.deepEqual(s.readStreamCheckpoint('t', 'orders'), token)
+  assert.deepEqual(s.execute('SELECT * FROM t').rows, [])
+  db.close()
+  const next = open().session('ks')
+  assert.deepEqual(next.readStreamCheckpoint('t', 'orders'), token)
+  assert.deepEqual(next.execute('SELECT * FROM t').rows, [])
+  assert.equal(next.commitStreamBatch('t', 'orders', token, '2', []), true)
+})
+
+test('a checkpoint-only frame stays small when the table has many rows and stream keys', (t) => {
+  const { db, file } = fixture(t)
+  const s = db.session('ks')
+  const start = s.readStreamCheckpoint('t', 'orders')
+  const before = statSync(file).size
+  s.commitStreamBatch('t', 'orders', start, 'a', [])
+  const firstSize = statSync(file).size - before
+  const rows = Array.from({ length: 500 }, (_, k) => ({
+    cql: 'INSERT INTO t (k,v) VALUES (?,?)',
+    params: [k, 'x'.repeat(256)],
+  }))
+  s.commitStreamBatch('t', 'bulk', start, 'done', rows)
+  for (let i = 0; i < 20; i++) s.commitStreamBatch('t', 'other-' + i, start, 'x'.repeat(100), [])
+  const length = statSync(file).size
+  assert.equal(
+    s.commitStreamBatch('t', 'orders', s.readStreamCheckpoint('t', 'orders'), 'b', []),
+    true,
+  )
+  assert.ok(firstSize < 256)
+  assert.ok(statSync(file).size - length <= firstSize + 16)
+})

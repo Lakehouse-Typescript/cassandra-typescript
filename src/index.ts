@@ -4,6 +4,7 @@ export {
   openDatabase,
   type DatabaseOptions,
   type Statement,
+  type StreamCheckpoint,
   type QueryResult,
   type QueryPage,
 } from './database.js'

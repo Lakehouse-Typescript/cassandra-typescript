@@ -2,7 +2,18 @@ import { indexDefinition } from './indexes.js'
 import { token, routingKey } from './token.js'
 import { describe } from './describe.js'
 import { randomUUID } from 'node:crypto'
-import { check, CqlError, type, encode, decode, makeUUID, ids, UNSET, type Type } from './values.js'
+import {
+  check,
+  CqlError,
+  type,
+  encode,
+  decode,
+  orderCollection,
+  makeUUID,
+  ids,
+  UNSET,
+  type Type,
+} from './values.js'
 import {
   column,
   primary,
@@ -194,6 +205,10 @@ export class Parser {
     }
     check(!['ascii', 'text', 'inet', 'date'].includes(n), 'Expected quoted ' + n)
     const sign = this.eat('-') ? '-' : ''
+    if (n === 'float' || n === 'double') {
+      if (this.eat('nan')) return NaN
+      if (this.eat('infinity')) return sign ? -Infinity : Infinity
+    }
     return sign + this.take()
   }
   value(t: Type, name: string, pk = -1): Bound {
@@ -208,7 +223,7 @@ export class Parser {
       if (this.raw) {
         check(Buffer.isBuffer(v), 'Missing value for ' + name)
         decode(t, v)
-        return v
+        return orderCollection(t, v)
       }
       return encode(t, v)
     }
@@ -433,7 +448,8 @@ export class Parser {
     check(space || skip, 'Unknown keyspace ' + ks)
     const edit = { kind: 'schema' as const, ks, table: name }
     if (drop) return done(edit)
-    if (action === 'truncate') return done({ ...edit, schema: { ...existing!, data: new Map() } })
+    if (action === 'truncate')
+      return done({ ...edit, schema: { ...existing!, data: new Map(), streams: undefined } })
     const t: Table =
       existing && !create
         ? { ...existing, columns: new Map(existing.columns), statics: new Set(existing.statics) }
