@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { isIP } from 'node:net'
 import { randomBytes, randomUUID } from 'node:crypto'
 
@@ -165,6 +166,47 @@ function decimal(v: string) {
   check(Math.abs(scale) <= 10000, 'Decimal scale out of range')
   return Buffer.concat([int32(scale), integer(m[1] + m[2] + (m[3] ?? ''))])
 }
+// CQL encodes 1970-01-01 as 2^31. Shift complete 400-year Gregorian
+// cycles into 1970..2369 so every legal day fits inside a JavaScript Date.
+const dateCenter = 2 ** 31
+const cycleDays = 146097
+const millisPerDay = 86400000
+
+function encodeDate(value: unknown): Buffer {
+  if (
+    typeof value === 'number' ||
+    typeof value === 'bigint' ||
+    (typeof value === 'string' && /^-?\d+$/.test(value))
+  ) {
+    const raw = Number(value)
+    check(Number.isInteger(raw) && raw >= 0 && raw <= 0xffffffff, 'Invalid date')
+    return int32(raw | 0)
+  }
+  check(typeof value === 'string', 'Invalid date')
+  const parts = /^(\d{4}|-\d{4,7}|\+\d{5,7})-(\d{2})-(\d{2})$/.exec(value)
+  check(parts, 'Invalid date')
+  const year = Number(parts[1]),
+    month = Number(parts[2]),
+    day = Number(parts[3])
+  check(!Object.is(year, -0) && month >= 1 && month <= 12 && day >= 1 && day <= 31, 'Invalid date')
+  const cycles = Math.floor((year - 1970) / 400)
+  const utc = Date.UTC(year - cycles * 400, month - 1, day)
+  check(new Date(utc).getUTCDate() === day, 'Invalid date')
+  const days = utc / millisPerDay + cycles * cycleDays
+  check(days >= -dateCenter && days < dateCenter, 'Invalid date')
+  return int32(days ^ dateCenter)
+}
+
+function decodeDate(bytes: Buffer): string {
+  check(bytes.length === 4, 'Invalid date')
+  const days = bytes.readUInt32BE() - dateCenter
+  const cycles = Math.floor(days / cycleDays)
+  const iso = new Date((days - cycles * cycleDays) * millisPerDay).toISOString()
+  const year = Number(iso.slice(0, 4)) + cycles * 400
+  const sign = year < 0 ? '-' : year > 9999 ? '+' : ''
+  return sign + String(Math.abs(year)).padStart(4, '0') + iso.slice(4, 10)
+}
+
 export function encode(t: Type, v: unknown): Buffer {
   const { name: n, args: a } = t
   check(v != null, 'Unexpected null for ' + n)
@@ -187,16 +229,8 @@ export function encode(t: Type, v: unknown): Buffer {
       return integer(v)
     case 'decimal':
       return decimal(String(v))
-    case 'date': {
-      check(
-        typeof v === 'string' &&
-          /^\d{4}-\d\d-\d\d$/.test(v) &&
-          Number.isFinite(Date.parse(v)) &&
-          new Date(v).toISOString().startsWith(v),
-        'Invalid date',
-      )
-      return int32(Math.floor(Date.parse(v) / 86400000) ^ 0x80000000)
-    }
+    case 'date':
+      return encodeDate(v)
     case 'boolean':
       check(typeof v === 'boolean', 'Expected boolean')
       return Buffer.from([Number(v)])
@@ -365,6 +399,21 @@ export function clusteringBytes(t: Type, bytes: Buffer): Buffer {
   return Buffer.concat(parts)
 }
 
+// A native bind already carries the bytes stored by the engine. Validate
+// their wire representation directly when every value of that width is legal.
+export function validateBinding(t: Type, b: Buffer) {
+  const name = t.name
+  if (name === 'date') check(b.length === 4, 'Invalid date')
+  else if (name === 'varint') check(b.length, 'Empty integer')
+  else if (name === 'text') check(isUtf8(b), 'Invalid UTF-8')
+  else if (name !== 'blob') {
+    const width = widths.get(name)
+    if (width && name !== 'timestamp' && name !== 'time')
+      check(b.length === width, 'Wrong byte length for ' + name)
+    else decode(t, b)
+  }
+}
+
 export function decode(t: Type, b: Buffer): Value {
   const { name: n, args: a } = t
   const width = widths.get(n)
@@ -394,8 +443,7 @@ export function decode(t: Type, b: Buffer): Value {
       )
     }
     case 'date':
-      check(b.length === 4, 'Invalid date')
-      return new Date((b.readUInt32BE() - 2147483648) * 86400000).toISOString().split('T')[0]
+      return decodeDate(b)
     case 'boolean':
       check(b.length === 1 && b[0] < 2, 'Invalid boolean')
       return !!b[0]

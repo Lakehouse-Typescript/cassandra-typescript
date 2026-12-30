@@ -57,6 +57,17 @@ Page states belong to the table, query text and bound values. Treat them as opaq
 
 Use a JavaScript `bigint` for large integral inputs. Map inputs also accept objects with string keys. Driver clients use the value types of their respective libraries.
 
+### Calendar dates
+
+A CQL `date` covers every day from `-5877641-06-23` through `+5881580-07-11`.
+The embedded reader returns an ISO calendar string. For a write, supply that
+string or the unsigned 32-bit CQL day code. The code `2147483648` represents
+`1970-01-01`, and each step adds one calendar day. The [Apache Cassandra
+date serializer](https://github.com/apache/cassandra/blob/cassandra-5.0/src/java/org/apache/cassandra/serializers/SimpleDateSerializer.java)
+uses the same offset. The Node.js driver's one-argument
+`new cassandra.types.LocalDate(0)` counts **signed days from the epoch** and
+represents that same date. Its four-byte wire value connects both conventions.
+
 ## Value order and upgrades
 
 Clustering scans, range filters and conditional writes use CQL value order.

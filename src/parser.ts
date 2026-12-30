@@ -8,6 +8,7 @@ import {
   type,
   encode,
   decode,
+  validateBinding,
   orderCollection,
   makeUUID,
   ids,
@@ -203,7 +204,7 @@ export class Parser {
       check(/^0x(?:[\da-f]{2})*$/.test(x), 'Invalid blob')
       return Buffer.from(this.take().slice(2), 'hex')
     }
-    check(!['ascii', 'text', 'inet', 'date'].includes(n), 'Expected quoted ' + n)
+    check(!['ascii', 'text', 'inet'].includes(n), 'Expected quoted ' + n)
     const sign = this.eat('-') ? '-' : ''
     if (n === 'float' || n === 'double') {
       if (this.eat('nan')) return NaN
@@ -222,7 +223,7 @@ export class Parser {
       if (v === null || v === UNSET) return v
       if (this.raw) {
         check(Buffer.isBuffer(v), 'Missing value for ' + name)
-        decode(t, v)
+        validateBinding(t, v)
         return orderCollection(t, v)
       }
       return encode(t, v)

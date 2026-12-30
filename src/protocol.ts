@@ -76,13 +76,36 @@ function metadata(
   if (global) parts.push(str(ks), str(table), ...cols.flatMap((c) => [str(c.name), option(c.type)]))
   return Buffer.concat(parts)
 }
+function allocateFrame(stream: number, opcode: number, size: number) {
+  const out = Buffer.allocUnsafe(9 + size)
+  out[0] = 0x84
+  out[1] = 0
+  out.writeInt16BE(stream, 2)
+  out[4] = opcode
+  out.writeInt32BE(size, 5)
+  return out
+}
 function frame(stream: number, opcode: number, body: Buffer = Buffer.alloc(0)) {
-  const h = Buffer.alloc(9)
-  h[0] = 0x84
-  h.writeInt16BE(stream, 2)
-  h[4] = opcode
-  h.writeInt32BE(body.length, 5)
-  return join(h, body)
+  const out = allocateFrame(stream, opcode, body.length)
+  body.copy(out, 9)
+  return out
+}
+// A row page can contain many short cells. Prefix each with its length
+// directly in the final frame, keeping null (-1) distinct from empty (0).
+function rowsFrame(stream: number, meta: Buffer, rows: Result['rows']) {
+  let size = 8 + meta.length
+  for (const row of rows) for (const value of row) size += 4 + (value?.length ?? 0)
+  const out = allocateFrame(stream, 8, size)
+  let at = out.writeInt32BE(2, 9)
+  at += meta.copy(out, at)
+  at = out.writeInt32BE(rows.length, at)
+  for (const row of rows) {
+    for (const value of row) {
+      at = out.writeInt32BE(value?.length ?? -1, at)
+      if (value) at += value.copy(out, at)
+    }
+  }
+  return out
 }
 export function failure(stream: number, code: number, message: string, id?: Buffer) {
   return frame(
@@ -212,14 +235,7 @@ export class Protocol {
           const { stamp } = params(r, true)
           const out = session.requestBatch(statements, true, stamp)
           if (!out.columns.length) return result(int32(1))
-          return result(
-            join(
-              int32(2),
-              metadata(out.ks, out.table, out.columns),
-              int32(out.rows.length),
-              Buffer.concat(out.rows.flatMap((row) => row.map(framed))),
-            ),
-          )
+          return rowsFrame(stream, metadata(out.ks, out.table, out.columns), out.rows)
         }
         check(op === 7 || op === 10, 'Unsupported request opcode', 10)
         const p = op === 7 ? { cql: r.query(), ks: session.keyspace } : lookup(r)
@@ -254,14 +270,7 @@ export class Protocol {
           page,
           skip && response.columns[0].name !== '[applied]',
         )
-        return result(
-          join(
-            int32(2),
-            meta,
-            int32(rows.length),
-            Buffer.concat(rows.flatMap((row) => row.map(framed))),
-          ),
-        )
+        return rowsFrame(stream, meta, rows)
       } catch (e) {
         if (e instanceof CqlError)
           return failure(stream, e.code, e.message, (e as CqlError & { id?: Buffer }).id)
