@@ -2,7 +2,7 @@
 
 Test Cassandra queries locally in Node.js. Run Cassandra Query Language (CQL) directly against the embedded engine or connect your usual driver to a local server. This single-node implementation targets Apache Cassandra 5.0 and native protocol v4.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
+Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
 
 <a id="start-from-source"></a>
 
@@ -54,5 +54,11 @@ The query returns `[{ seq: 2, temperature: 13 }]`. The partition key selects the
 Conditional queries return `applied` alongside the result rows. Bind `null` to clear a cell, or import `UNSET` to keep its current value.
 
 For TypeScript, pass the projected row type to `execute<Row>(cql, params)`. The type describes the result you expect. The database validates bound values against the schema at runtime.
+
+## Command line
+
+After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `cassandra`.
+
+Run `node dist/cli.js -e "SELECT key FROM system.local"` to read the local system key. The response contains `{"key":"local"}`. The [schema replay example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/evolving-orders.md) shows how Cassandra serves the latest order while Delta keeps earlier revisions.
 
 [Driver and storage guide](GUIDE.md) · [Paging](GUIDE.md#index-and-page-through-readings) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
