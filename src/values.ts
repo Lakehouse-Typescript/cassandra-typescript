@@ -351,6 +351,17 @@ class Components {
   }
 }
 
+// Bind each IN element as if it were supplied separately. A round trip through
+// JS values can change partition bytes, e.g. 1e2 becomes 100, or a tuple gains nulls.
+export function inValues(list: Type, bytes: Buffer) {
+  const input = new Components(list, bytes)
+  const values = Array.from({ length: input.count }, () =>
+    orderCollection(list.args[0], input.read()!),
+  )
+  input.end()
+  return values
+}
+
 // Native drivers can send map and set entries in iteration order. Sort the
 // original slices so values such as decimals keep their exact wire encoding.
 export function orderCollection(t: Type, bytes: Buffer): Buffer {

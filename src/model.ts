@@ -104,9 +104,14 @@ export function matches(t: Schema, values: Map<string, Buffer>, conditions: Cond
   return conditions.every(({ name, op, key, values: args }) => {
     const value = values.get(name) ?? null
     const ty = column(t, name)
+    // Scans must match the same partition bytes as direct key lookups.
+    const exact = (op === '=' || op === 'in') && t.partition.includes(name)
     return args.some((arg) => {
       if (value === null || arg === null)
         return op === '!=' ? value !== arg : ['=', 'in'].includes(op) && value === arg
+      if (exact) {
+        return value.equals(arg)
+      }
       if (op === 'entry') {
         for (const [k, v] of decode(ty, value) as Map<Value, Value>) {
           if (encode(ty.args[0], k).equals(key!) && encode(ty.args[1], v).equals(arg)) return true

@@ -7,7 +7,7 @@ import cassandra from 'cassandra-driver'
 import { openDatabase } from '../dist/index.js'
 import { startServer } from '../dist/server.js'
 
-test('prepared map and set keys use CQL order regardless of driver iteration order', async (t) => {
+async function driverFixture(t) {
   const db = openDatabase()
   const server = await startServer({ port: 0, database: db })
   const client = new cassandra.Client({
@@ -23,6 +23,11 @@ test('prepared map and set keys use CQL order regardless of driver iteration ord
   db.execute(
     "CREATE KEYSPACE lab WITH replication={'class':'SimpleStrategy','replication_factor':1}",
   )
+  return { db, client }
+}
+
+test('prepared map and set keys use CQL order regardless of driver iteration order', async (t) => {
+  const { db, client } = await driverFixture(t)
   db.execute(
     'CREATE TABLE lab.events(p frozen<set<int>>,k frozen<map<text,int>>,v int,PRIMARY KEY(p,k))',
   )
@@ -50,6 +55,24 @@ test('prepared map and set keys use CQL order regardless of driver iteration ord
       ['z', 1],
     ],
   )
+})
+
+test('prepared IN lists preserve tuple length and sort each frozen set without losing scale', async (t) => {
+  const { db, client } = await driverFixture(t)
+  const { BigDecimal, Tuple } = cassandra.types
+  const codes = (value) => new Set([value, new BigDecimal(0, 0)])
+  for (const [name, type, first, second] of [
+    ['pairs', 'tuple<int,int>', new Tuple(4), new Tuple(4, null)],
+    ['codes', 'frozen<set<decimal>>', codes(new BigDecimal(1, -2)), codes(new BigDecimal(100, 0))],
+  ]) {
+    const table = 'lab.' + name
+    db.execute('CREATE TABLE ' + table + '(p ' + type + ' PRIMARY KEY,v int)')
+    const insert = 'INSERT INTO ' + table + '(p,v) VALUES (?,?)'
+    await client.execute(insert, [first, 1], { prepare: true })
+    await client.execute(insert, [second, 2], { prepare: true })
+    await client.execute('DELETE FROM ' + table + ' WHERE p IN ?', [[first]], { prepare: true })
+    assert.deepEqual(db.execute('SELECT v FROM ' + table).rows, [{ v: 2 }], name)
+  }
 })
 
 // Snapshots and edits from the earlier writer preserve the original iteration

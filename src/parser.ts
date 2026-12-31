@@ -7,7 +7,7 @@ import {
   CqlError,
   type,
   encode,
-  decode,
+  inValues,
   validateBinding,
   orderCollection,
   makeUUID,
@@ -634,7 +634,7 @@ export class Parser {
       if (op === 'in' && this.peek() !== '(') {
         const list = type('list', ty),
           v = this.required(list, 'in(' + name + ')')
-        values = v ? (decode(list, v) as unknown[]).map((x) => encode(ty, x)) : []
+        values = v ? inValues(list, v) : []
       } else if (op === 'in') {
         this.need('(')
         values = this.peek() === ')' ? [] : this.list(one)

@@ -184,6 +184,35 @@ test('decimal clustering identity keeps the first scale and leaves partition byt
   assert.deepEqual(db.execute('SELECT v FROM prices WHERE p=1.000').rows, [])
 })
 
+test('partition equality and IN agree on scans and direct lookups', (t) => {
+  const db = setup(t)
+  db.execute('CREATE TABLE prices(p decimal,s int,k decimal,v int,PRIMARY KEY((p,s),k))')
+  db.execute('INSERT INTO prices(p,s,k,v) VALUES(1.0,1,2.00,10)')
+  db.execute('INSERT INTO prices(p,s,k,v) VALUES(1.00,1,2.00,20)')
+  const select = 'SELECT v FROM prices WHERE '
+  function checkPrices() {
+    assert.deepEqual(db.execute(select + 'p IN (1.0,3,4) AND s=1 AND k=2').rows, [{ v: 10 }])
+    assert.deepEqual(db.execute(select + 'p=1.00 AND s IN (1,2,3) AND k=2').rows, [{ v: 20 }])
+  }
+  // Three candidates trigger a scan with two partitions and direct lookups with three.
+  checkPrices()
+  db.execute('INSERT INTO prices(p,s,k,v) VALUES(9,1,2,90)')
+  checkPrices()
+})
+
+test('bound IN lists keep negative decimal scales for reads, updates and deletes', (t) => {
+  const db = setup(t)
+  db.execute('CREATE TABLE prices(p decimal PRIMARY KEY,v int)')
+  db.execute('INSERT INTO prices(p,v) VALUES(1e2,1)')
+  db.execute('INSERT INTO prices(p,v) VALUES(100,2)')
+  const select = 'SELECT v FROM prices WHERE p IN ?'
+  assert.deepEqual(db.execute(select, [['1e2']]).rows, [{ v: 1 }])
+  db.execute('UPDATE prices SET v=3 WHERE p IN ?', [['1e2']])
+  assert.deepEqual(db.execute('SELECT v FROM prices WHERE p=1e2').rows, [{ v: 3 }])
+  db.execute('DELETE FROM prices WHERE p IN ?', [['1e2']])
+  assert.deepEqual(db.execute('SELECT v FROM prices').rows, [{ v: 2 }])
+})
+
 test('nested decimal clustering keys match across scales, signs and powers of ten', (t) => {
   const db = setup(t)
   db.execute(

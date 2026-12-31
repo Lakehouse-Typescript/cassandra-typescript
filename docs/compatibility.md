@@ -79,6 +79,11 @@ A decimal clustering key of `1.00` finds a row written with `1.0`. The row
 keeps the original scale. Partition keys and index terms use the encoded
 decimal bytes. Drivers can bind map and set columns in any iteration order.
 
+For a decimal partition key, `1e2` and `100` identify different partitions
+even though the embedded API displays both as `"100"`. Keep the original
+scale when binding the key. For example, pass `[['1e2']]` as the parameters
+for `WHERE p IN ?` to target only the partition written with `1e2`.
+
 After upgrading, start fresh page traversals for tables using these key types.
 When opening an older journal, the database rebuilds key lookups in memory.
 If two stored keys identify the same row or partition, opening stops with the
