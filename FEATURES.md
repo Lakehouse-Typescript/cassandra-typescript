@@ -1,6 +1,6 @@
 # Cassandra TypeScript features
 
-[Quick start](README.md#start-from-source) · [Project overview](README.md)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Guide](GUIDE.md)
 
 - **[Embed CQL](README.md#embedded-database)** Create a schema and query a wide-column table inside Node.js.
 - **[Page through readings](GUIDE.md#index-and-page-through-readings)** Use an index and paging to process time series data.

@@ -1,5 +1,7 @@
 # Read performance
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
 Use a partition key for targeted reads, a clustering range for a slice of a partition, and a secondary index for selective lookups across partitions. Use `page` or a driver's fetch size to bound the rows returned by each request.
 
 ## Local measurements

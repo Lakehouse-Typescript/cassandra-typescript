@@ -1,6 +1,8 @@
 # Cassandra driver, indexing and storage guide
 
-[Quick start](README.md) · [Paging](#index-and-page-through-readings) · [Driver testing](#use-a-driver-in-a-test) · [Persistence](#persistence)
+[Project overview](README.md) · [Quick start](README.md#quick-start) · [CLI](README.md#command-line) · [Features](FEATURES.md)
+
+[Paging](#index-and-page-through-readings) · [Driver testing](#use-a-driver-in-a-test) · [Persistence](#persistence)
 
 ## Connect a driver
 

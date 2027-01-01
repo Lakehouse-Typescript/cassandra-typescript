@@ -1,5 +1,9 @@
 # Compatibility and verification
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
+[Execution model](#execution-model) · [Secondary indexes](#secondary-indexes) · [Paging](#paging) · [Embedded values](#embedded-values) · [Value order and upgrades](#value-order-and-upgrades) · [Reproduce the checks](#reproduce-the-checks)
+
 The project targets a practical subset of [Apache Cassandra 5.0 CQL](https://cassandra.apache.org/doc/latest/cassandra/developing/cql/dml.html) and the [native v4 protocol](https://github.com/apache/cassandra/blob/cassandra-5.0/doc/native_protocol_v4.spec). The comparison suite runs identical queries through the Apache Node.js driver on both servers.
 
 ## Execution model

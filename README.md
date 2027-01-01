@@ -62,9 +62,24 @@ Run `npx cassandra-typescript -e "SELECT key FROM system.local"` to read the loc
 
 [Driver and storage guide](GUIDE.md) · [Paging](GUIDE.md#index-and-page-through-readings) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
 
+## Run the example locally
+
+After installing dependencies, run `npm run demo` from the repository root to try the [local example](examples/quickstart.mjs). The latest rooftop reading is 13 degrees.
+
 ## Install from source
 
-From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `cassandra` CLI.
+### Run the local CLI
+
+After `npm install` and `npm run build` in the repository root, use these commands to see the options and version for `cassandra`.
+
+```sh
+npm run --silent cli -- --help
+npm run --silent cli -- --version
+```
+
+### Test the npm archive
+
+Pack the checkout and install the archive in a temporary project. The final command prints the version of `cassandra` from that project.
 
 ```sh
 npm install

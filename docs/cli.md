@@ -1,5 +1,7 @@
 # Cassandra command line
 
+[Project overview](../README.md) · [Quick start](../README.md#quick-start) · [CLI](../README.md#command-line) · [Features](../FEATURES.md) · [Guide](../GUIDE.md)
+
 The installed command is `cassandra`. Its aliases are `cassandra-ts` and
 `cassandra-typescript`. All three run the same CLI.
 

@@ -52,6 +52,8 @@
     "cassandra-typescript": "./dist/cli.js"
   },
   "scripts": {
+    "demo": "npm run build && node examples/quickstart.mjs",
+    "cli": "node dist/cli.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
