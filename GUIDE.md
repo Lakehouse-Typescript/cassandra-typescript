@@ -4,14 +4,13 @@
 
 ## Connect a driver
 
-Use Node.js 22.15 or newer and npm. For in-process CQL, run the first two
-commands and continue with [Embedded database](README.md#embedded-database). To
-connect a driver or `cqlsh`, run all three and leave the server running.
+Use Node.js 22.15 or newer. For in-process CQL, install the package and
+continue with [Embedded database](README.md#embedded-database). To connect a
+driver or `cqlsh`, run both commands and leave the server running.
 
 ```sh
-npm ci
-npm run build
-node dist/cli.js --port 9042 --path ./data
+npm install cassandra-typescript
+npx cassandra-typescript --port 9042 --path ./data
 ```
 
 Connect to `127.0.0.1:9042` with local data center `datacenter1`. The server starts in memory when you omit `--path`. Use `--port 0` to pick an available port.
@@ -20,7 +19,7 @@ Connect to `127.0.0.1:9042` with local data center `datacenter1`. The server sta
 cqlsh 127.0.0.1 9042 -e 'SELECT cluster_name, data_center FROM system.local'
 ```
 
-For a local npm install, run `npm pack` and install the resulting archive in your application. The package name is `cassandra-typescript`. The installed [command line](docs/cli.md) exposes `cassandra`, `cassandra-ts`, and `cassandra-typescript`.
+For a local build, follow [Install from source](README.md#install-from-source). The installed [command line](docs/cli.md) exposes `cassandra`, `cassandra-ts`, and `cassandra-typescript`.
 
 ## Index and page through readings
 

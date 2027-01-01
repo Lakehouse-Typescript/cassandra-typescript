@@ -2,17 +2,16 @@
 
 Test Cassandra queries locally in Node.js. Run Cassandra Query Language (CQL) directly against the embedded engine or connect your usual driver to a local server. This single-node implementation targets Apache Cassandra 5.0 and native protocol v4.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
+Node.js 22.15+ · [`cassandra-typescript` on npm](https://www.npmjs.com/package/cassandra-typescript) · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs) · [Apache 2.0](LICENSE)
 
 <a id="start-from-source"></a>
 
 ## Quick start
 
-To try a query in memory, build the engine from the repository root.
+Install the database in your Node.js project.
 
 ```sh
-npm ci
-npm run build
+npm install cassandra-typescript
 ```
 
 ## Embedded database
@@ -57,9 +56,9 @@ For TypeScript, pass the projected row type to `execute<Row>(cql, params)`. The 
 
 ## Command line
 
-After `npm run build`, use `node dist/cli.js --help` for options or `node dist/cli.js --version` to check the version. The installed command is `cassandra`.
+Run `npx cassandra-typescript --help` for options or `npx cassandra-typescript --version` to check the installed version. The package also provides the `cassandra` command.
 
-Run `node dist/cli.js -e "SELECT key FROM system.local"` to read the local system key. The response contains `{"key":"local"}`. The [schema replay example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/evolving-orders.md) shows how Cassandra serves the latest order while Delta keeps earlier revisions.
+Run `npx cassandra-typescript -e "SELECT key FROM system.local"` to read the local system key. The response contains `{"key":"local"}`. The [schema replay example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/evolving-orders.md) shows how Cassandra serves the latest order while Delta keeps earlier revisions.
 
 [Driver and storage guide](GUIDE.md) · [Paging](GUIDE.md#index-and-page-through-readings) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
 
