@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CqlError, isCqlError } from '@lakehouse-typescript/cassandra-typescript/errors'
-import { isCqlError as fromRoot } from '@lakehouse-typescript/cassandra-typescript'
+import { CqlError, isCqlError } from 'cassandra-typescript/errors'
+import { isCqlError as fromRoot } from 'cassandra-typescript'
 
 test('CqlError matches by class and code', () => {
   assert.equal(fromRoot, isCqlError)

@@ -20,7 +20,7 @@ npm run build
 Save this as `readings.mjs` in the same directory. Run `node readings.mjs` to store two temperature readings from a rooftop sensor and fetch the latest one.
 
 ```js
-import { openDatabase } from '@lakehouse-typescript/cassandra-typescript'
+import { openDatabase } from 'cassandra-typescript'
 
 const db = openDatabase()
 try {

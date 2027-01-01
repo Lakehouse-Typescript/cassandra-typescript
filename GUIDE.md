@@ -20,7 +20,7 @@ Connect to `127.0.0.1:9042` with local data center `datacenter1`. The server sta
 cqlsh 127.0.0.1 9042 -e 'SELECT cluster_name, data_center FROM system.local'
 ```
 
-For a local npm install, run `npm pack` and install the resulting archive in your application. The package name is `@lakehouse-typescript/cassandra-typescript`. The installed [command line](docs/cli.md) exposes `cassandra`, `cassandra-ts`, and `cassandra-typescript`.
+For a local npm install, run `npm pack` and install the resulting archive in your application. The package name is `cassandra-typescript`. The installed [command line](docs/cli.md) exposes `cassandra`, `cassandra-ts`, and `cassandra-typescript`.
 
 ## Index and page through readings
 
@@ -52,7 +52,7 @@ Install `cassandra-driver` in the consuming application to run this example.
 
 ```js
 import cassandra from 'cassandra-driver'
-import { startServer } from '@lakehouse-typescript/cassandra-typescript/server'
+import { startServer } from 'cassandra-typescript/server'
 
 const server = await startServer({ port: 0 })
 const client = new cassandra.Client({
@@ -139,7 +139,7 @@ node --test test/storage.test.mjs
 ## Handle errors
 
 Import `CqlError` and `isCqlError` from
-`@lakehouse-typescript/cassandra-typescript` or
-`@lakehouse-typescript/cassandra-typescript/errors`. Use `isCqlError(error,
+`cassandra-typescript` or
+`cassandra-typescript/errors`. Use `isCqlError(error,
 0x2200)` to narrow a caught value and its `code` in TypeScript. The guard
 checks the error class and the exact code.
