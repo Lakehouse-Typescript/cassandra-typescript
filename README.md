@@ -2,7 +2,7 @@
 
 Test Cassandra queries locally in Node.js. Run Cassandra Query Language (CQL) directly against the embedded engine or connect your usual driver to a local server. This single-node implementation targets Apache Cassandra 5.0 and native protocol v4.
 
-Node.js 22.15+ · [Quick start](#quick-start) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
+Node.js 22.15+ · [Quick start](#quick-start) · [Install from source](#install-from-source) · [CLI](#command-line) · [Features](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/FEATURES.md) · [Guide](https://github.com/Lakehouse-Typescript/cassandra-typescript/blob/main/GUIDE.md) · [Ecosystem](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs)
 
 <a id="start-from-source"></a>
 
@@ -62,3 +62,15 @@ After `npm run build`, use `node dist/cli.js --help` for options or `node dist/c
 Run `node dist/cli.js -e "SELECT key FROM system.local"` to read the local system key. The response contains `{"key":"local"}`. The [schema replay example](https://github.com/Lakehouse-Typescript/lakehouse-ecosystem-docs/blob/main/docs/guides/evolving-orders.md) shows how Cassandra serves the latest order while Delta keeps earlier revisions.
 
 [Driver and storage guide](GUIDE.md) · [Paging](GUIDE.md#index-and-page-through-readings) · [CLI](docs/cli.md) · [Compatibility](docs/compatibility.md)
+
+## Install from source
+
+From the repository root, install this checkout in a temporary project. The last command prints the version of the installed `cassandra` CLI.
+
+```sh
+npm install
+app=$(mktemp -d)
+npm pack --silent --pack-destination "$app"
+npm --prefix "$app" install "$app"/*.tgz
+"$app/node_modules/.bin/cassandra" --version
+```

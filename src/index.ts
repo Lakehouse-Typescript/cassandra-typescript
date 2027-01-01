@@ -7,6 +7,7 @@ export {
   type StreamCheckpoint,
   type QueryResult,
   type QueryPage,
+  type Row,
 } from './database.js'
 export { CqlError, UNSET, type Value } from './values.js'
 export type { PageOptions } from './paging.js'

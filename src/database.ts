@@ -15,6 +15,9 @@ export interface DatabaseOptions {
   /** Wall time in milliseconds. */
   clock?: () => number
 }
+
+export type Row = Record<string, Value>
+
 export interface Statement {
   cql: string
   params?: readonly unknown[]
@@ -23,11 +26,11 @@ export interface StreamCheckpoint {
   readonly tableId: string
   readonly value: string | null
 }
-export interface QueryPage<R = Record<string, Value>> {
+export interface QueryPage<R = Row> {
   rows: R[]
   pageState?: Buffer
 }
-export interface QueryResult<R = Record<string, Value>> {
+export interface QueryResult<R = Row> {
   rows: R[]
   applied?: boolean
 }
@@ -65,10 +68,10 @@ export class Database {
   session(keyspace = '') {
     return new Session(this, keyspace)
   }
-  execute<R = Record<string, Value>>(cql: string, params: readonly unknown[] = []) {
+  execute<R = Row>(cql: string, params: readonly unknown[] = []) {
     return this.local.execute<R>(cql, params)
   }
-  page<R = Record<string, Value>>(
+  page<R = Row>(
     cql: string,
     params: readonly unknown[],
     options: PageOptions,
@@ -296,10 +299,10 @@ export class Session {
   inKeyspace(ks: string) {
     return this.db.session(ks)
   }
-  execute<R = Record<string, Value>>(cql: string, params: readonly unknown[] = []): QueryResult<R> {
+  execute<R = Row>(cql: string, params: readonly unknown[] = []): QueryResult<R> {
     return unpack<R>(this.request({ cql, params }))
   }
-  page<R = Record<string, Value>>(
+  page<R = Row>(
     cql: string,
     params: readonly unknown[],
     options: PageOptions,
