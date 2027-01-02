@@ -1,4 +1,4 @@
-# Cassandra TypeScript
+# Cassandra TypeScript - Run CQL queries in an embedded Node.js database
 
 Test Cassandra queries locally in Node.js. Run Cassandra Query Language (CQL) directly against the embedded engine or connect your usual driver to a local server. This single-node implementation targets Apache Cassandra 5.0 and native protocol v4.
 
